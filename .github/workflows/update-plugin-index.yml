@@ -1,4 +1,4 @@
-name: Rebuild plugin repository index
+name: Rebuild and verify plugin repository index
 
 on:
   push:

@@ -10,7 +10,7 @@
       "name": "Cipralex",
       "description": "Перемещает выбранные чаты в архив на заданный ежедневный интервал и возвращает их после его окончания.",
       "author": "lizaholina05-cmyk",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "icon": "Cipralex/0",
       "app_version": ">=13.1.1",
       "sdk_version": ">=1.4.4.3",

@@ -2,7 +2,7 @@ from datetime import datetime
 
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
 from client_utils import get_messages_controller, run_on_queue
-from android_utils import run_on_ui_thread
+from java.util import ArrayList
 from java import jlong
 from ui.settings import Divider, EditText, Header, Switch, Text
 
@@ -10,7 +10,7 @@ __id__ = "cipralex"
 __name__ = "Cipralex"
 __description__ = "Schedule selected chats to enter and leave the archive."
 __author__ = "lizaholina05-cmyk"
-__version__ = "0.1.8"
+__version__ = "0.1.9"
 __icon__ = "Cipralex/0"
 __category__ = ["chats", "tools"]
 __app_version__ = ">=13.1.1"
@@ -87,6 +87,16 @@ class CipralexPlugin(BasePlugin):
             return start <= now < end
         return now >= start or now < end
 
+    def _move_chats(self, controller, dialog_ids, folder_id):
+        if not dialog_ids:
+            return
+        ids = ArrayList()
+        for dialog_id in dialog_ids:
+            ids.add(jlong(dialog_id))
+        # This is the same list-based API used by Telegram-derived clients
+        # for the native Archive / Unarchive operation.
+        controller.addDialogToFolder(ids, int(folder_id), -1, None, 0)
+
     def _tick(self):
         try:
             if not self.get_setting("enabled", False):
@@ -103,35 +113,58 @@ class CipralexPlugin(BasePlugin):
             controller = get_messages_controller()
 
             if active:
+                to_archive = []
                 for dialog_id in selected:
-                    dialog = controller.dialogs_dict.get(jlong(dialog_id))
-                    if dialog is None or dialog_id in owned:
+                    if dialog_id in owned:
                         continue
-                    # Only archive chats that are currently in the main folder.
+                    dialog = controller.dialogs_dict.get(jlong(dialog_id))
+                    if dialog is None:
+                        # The dialog may not be loaded yet. Retry next tick.
+                        continue
                     if int(dialog.folder_id) == 0:
-                        self._move_chat(controller, dialog_id, 1)
-                        owned.append(dialog_id)
-                self.set_setting("owned_chat_ids", ",".join(str(x) for x in owned))
+                        to_archive.append(dialog_id)
+
+                if to_archive:
+                    # Do not mark chats as owned until the native batch call
+                    # returns without raising; otherwise a failed move is lost.
+                    self._move_chats(controller, to_archive, 1)
+                    owned.extend(to_archive)
+                    self.set_setting(
+                        "owned_chat_ids",
+                        ",".join(str(x) for x in self._unique_ids(owned))
+                    )
             else:
-                # Restore only chats Cipralex previously moved and which remain
-                # in the archive. If a user moved one elsewhere, leave it alone.
+                to_restore = []
+                keep_owned = []
                 for dialog_id in owned:
                     dialog = controller.dialogs_dict.get(jlong(dialog_id))
-                    if dialog is not None and int(dialog.folder_id) == 1:
-                        self._move_chat(controller, dialog_id, 0)
-                self.set_setting("owned_chat_ids", "")
+                    if dialog is None:
+                        # Keep it pending until the dialog is available again.
+                        keep_owned.append(dialog_id)
+                    elif int(dialog.folder_id) == 1:
+                        to_restore.append(dialog_id)
+                    # If the user moved it elsewhere manually, relinquish it.
+
+                if to_restore:
+                    # Only clear ownership after the native operation succeeds.
+                    self._move_chats(controller, to_restore, 0)
+
+                self.set_setting(
+                    "owned_chat_ids",
+                    ",".join(str(x) for x in self._unique_ids(keep_owned))
+                )
         except Exception as error:
             self.log(f"Scheduler check failed: {error}")
         finally:
             self._schedule_tick()
 
-    def _move_chat(self, controller, dialog_id, folder_id):
-        def action():
-            try:
-                controller.addDialogToFolder(jlong(dialog_id), int(folder_id), -1, 0)
-            except Exception as error:
-                self.log(f"Could not move chat {dialog_id} to folder {folder_id}: {error}")
-        run_on_ui_thread(action)
+    @staticmethod
+    def _unique_ids(values):
+        result = []
+        for value in values:
+            if value not in result:
+                result.append(value)
+        return result
 
     def _on_chat_menu_click(self, context):
         context = context or {}
@@ -171,7 +204,7 @@ class CipralexPlugin(BasePlugin):
             selected.append(dialog_id)
             action = "added to"
 
-        self.set_setting("chat_ids", ",".join(str(x) for x in selected))
+        self.set_setting("chat_ids", ",".join(str(x) for x in selected), reload_settings=True)
         self.log(f"Chat {action} Cipralex schedule. Selected chats: {len(selected)}")
 
     def _on_enabled_changed(self, value):

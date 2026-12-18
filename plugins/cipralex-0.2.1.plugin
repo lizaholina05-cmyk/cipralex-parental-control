@@ -270,3 +270,5 @@ class CipralexPlugin(BasePlugin):
             Text(text="После окончания интервала Cipralex возвращает перемещённые им чаты."),
             Text(text="Проверка работает, пока приложение запущено и плагин загружен."),
         ]
+
+# Metadata refresh trigger: keep archive scheduling logic unchanged.

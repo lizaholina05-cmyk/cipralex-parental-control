@@ -3,6 +3,7 @@ from datetime import datetime
 from base_plugin import BasePlugin, MenuItemData, MenuItemType
 from client_utils import get_messages_controller, run_on_queue
 from java.util import ArrayList
+from android_utils import run_on_ui_thread
 from java import jlong
 from ui.settings import Divider, EditText, Header, Switch, Text
 
@@ -22,6 +23,7 @@ class CipralexPlugin(BasePlugin):
 
     def on_plugin_load(self):
         self._scheduled_task = None
+        self._pending_moves = set()
         # Chat-action context varies between app builds. The message-context
         # action is a reliable fallback because its context includes dialog_id.
         self.chat_menu_item_id = self.add_menu_item(
@@ -87,15 +89,27 @@ class CipralexPlugin(BasePlugin):
             return start <= now < end
         return now >= start or now < end
 
-    def _move_chats(self, controller, dialog_ids, folder_id):
+    def _move_chats(self, controller, dialog_ids, folder_id, on_success):
         if not dialog_ids:
             return
-        ids = ArrayList()
-        for dialog_id in dialog_ids:
-            ids.add(jlong(dialog_id))
-        # This is the same list-based API used by Telegram-derived clients
-        # for the native Archive / Unarchive operation.
-        controller.addDialogToFolder(ids, int(folder_id), -1, None, 0)
+
+        ids_to_move = list(dialog_ids)
+        self._pending_moves.update(ids_to_move)
+
+        def action():
+            try:
+                ids = ArrayList()
+                for dialog_id in ids_to_move:
+                    ids.add(jlong(dialog_id))
+                controller.addDialogToFolder(ids, int(folder_id), -1, None, 0)
+                on_success()
+            except Exception as error:
+                self.log(f"Could not move chats to folder {folder_id}: {error}")
+            finally:
+                for dialog_id in ids_to_move:
+                    self._pending_moves.discard(dialog_id)
+
+        run_on_ui_thread(action)
 
     def _tick(self):
         try:

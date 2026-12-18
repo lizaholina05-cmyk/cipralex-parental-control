@@ -10,7 +10,7 @@ __id__ = "cipralex"
 __name__ = "Cipralex"
 __description__ = "Schedule selected chats to enter and leave the archive."
 __author__ = "Cipralex contributors"
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __icon__ = "exteraPlugins/1"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.6.4"
@@ -21,7 +21,6 @@ class CipralexPlugin(BasePlugin):
 
     def on_plugin_load(self):
         self._scheduled_task = None
-        self._last_window_active = None
         self._schedule_tick()
 
     def on_plugin_unload(self):
@@ -34,88 +33,72 @@ class CipralexPlugin(BasePlugin):
             self._scheduled_task = None
 
     def _schedule_tick(self):
-        self._scheduled_task = run_on_queue(
-            self._tick,
-            delay=self.CHECK_INTERVAL_MS,
-        )
+        self._scheduled_task = run_on_queue(self._tick, delay=self.CHECK_INTERVAL_MS)
 
     @staticmethod
     def _parse_ids(raw):
         result = []
         for part in str(raw or "").replace("\n", ",").split(","):
-            part = part.strip()
-            if not part:
-                continue
             try:
-                value = int(part)
+                value = int(part.strip())
                 if value != 0 and value not in result:
                     result.append(value)
-            except ValueError:
+            except (TypeError, ValueError):
                 continue
         return result
 
     @staticmethod
     def _parse_time(value, fallback):
         try:
-            parts = str(value).strip().split(":")
-            if len(parts) != 2:
-                return fallback
-            hour, minute = int(parts[0]), int(parts[1])
+            hour_text, minute_text = str(value).strip().split(":")
+            hour, minute = int(hour_text), int(minute_text)
             if 0 <= hour <= 23 and 0 <= minute <= 59:
                 return hour * 60 + minute
         except Exception:
             pass
         return fallback
 
-    def _is_inside_window(self, now_minutes, start, end):
+    @staticmethod
+    def _inside_window(now, start, end):
         if start == end:
             return False
         if start < end:
-            return start <= now_minutes < end
-        return now_minutes >= start or now_minutes < end
+            return start <= now < end
+        return now >= start or now < end
 
     def _tick(self):
         try:
             if not self.get_setting("enabled", False):
                 return
 
-            selected = self._parse_ids(self.get_setting("chat_ids", ""))
-            if not selected:
-                return
-
             now = datetime.now()
             minute = now.hour * 60 + now.minute
             start = self._parse_time(self.get_setting("start_time", "22:00"), 22 * 60)
             end = self._parse_time(self.get_setting("end_time", "07:00"), 7 * 60)
-            active = self._is_inside_window(minute, start, end)
+            active = self._inside_window(minute, start, end)
 
+            selected = self._parse_ids(self.get_setting("chat_ids", ""))
             owned = self._parse_ids(self.get_setting("owned_chat_ids", ""))
             controller = get_messages_controller()
 
             if active:
                 for dialog_id in selected:
                     dialog = controller.dialogs_dict.get(jlong(dialog_id))
-                    if dialog is None:
+                    if dialog is None or dialog_id in owned:
                         continue
-                    # Only move chats that are currently in the main list.
-                    if int(dialog.folder_id) == 0 and dialog_id not in owned:
+                    # Only archive chats that are currently in the main folder.
+                    if int(dialog.folder_id) == 0:
                         self._move_chat(controller, dialog_id, 1)
                         owned.append(dialog_id)
+                self.set_setting("owned_chat_ids", ",".join(str(x) for x in owned))
             else:
-                remaining = []
+                # Restore only chats Cipralex previously moved and which remain
+                # in the archive. If a user moved one elsewhere, leave it alone.
                 for dialog_id in owned:
                     dialog = controller.dialogs_dict.get(jlong(dialog_id))
-                    # Restore only chats Cipralex moved and that remain in Archive.
                     if dialog is not None and int(dialog.folder_id) == 1:
                         self._move_chat(controller, dialog_id, 0)
-                    elif dialog is not None and int(dialog.folder_id) != 1:
-                        # The user moved it elsewhere; leave it alone.
-                        pass
-                    # Missing dialogs are not retried indefinitely.
                 self.set_setting("owned_chat_ids", "")
-
-            if active:
-                self.set_setting("owned_chat_ids", ",".join(str(x) for x in owned))
         except Exception as error:
             self.log(f"Scheduler check failed: {error}")
         finally:
@@ -130,11 +113,9 @@ class CipralexPlugin(BasePlugin):
         run_on_ui_thread(action)
 
     def _on_enabled_changed(self, value):
+        # Keep ownership records when paused. If the plugin is re-enabled after
+        # the configured window, it can safely restore only its own archived chats.
         self.set_setting("enabled", bool(value))
-        if not value:
-            # Disabling the plugin pauses future actions; it does not unexpectedly
-            # move chats. Any already archived chats stay where they are.
-            self.set_setting("owned_chat_ids", "")
 
     def create_settings(self):
         return [
@@ -169,14 +150,14 @@ class CipralexPlugin(BasePlugin):
             ),
             Divider(text="Как это работает"),
             Text(
-                text="В активное время выбранные чаты перемещаются в архив. "
+                text="В активное время чаты из списка перемещаются в архив. "
                      "После окончания окна плагин возвращает только те чаты, "
                      "которые сам переместил и которые всё ещё находятся в архиве."
             ),
             Text(
-                text="Важно: это ранняя сборка. Сейчас выбор чатов задаётся числовыми ID; "
-                     "удобный экран выбора чатов и тестирование на конкретной версии AyuGram "
-                     "ещё предстоят.",
-                subtext="Не включай расписание, пока не проверишь список ID и время."
+                text="Ранняя сборка: пока нужно указывать числовые ID чатов. "
+                     "Нативный экран выбора чатов и проверка на конкретной версии AyuGram "
+                     "ещё не готовы.",
+                subtext="Сначала проверь ID и расписание; не включай автоматизацию вслепую."
             ),
         ]

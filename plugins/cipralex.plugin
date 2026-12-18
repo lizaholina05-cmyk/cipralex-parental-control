@@ -11,7 +11,7 @@ __id__ = "cipralex"
 __name__ = "Cipralex"
 __description__ = "Schedule selected chats to enter and leave the archive."
 __author__ = "lizaholina05-cmyk"
-__version__ = "0.1.9"
+__version__ = "0.2.0"
 __icon__ = "Cipralex/0"
 __category__ = ["chats", "tools"]
 __app_version__ = ">=13.1.1"
@@ -129,44 +129,42 @@ class CipralexPlugin(BasePlugin):
             if active:
                 to_archive = []
                 for dialog_id in selected:
-                    if dialog_id in owned:
+                    if dialog_id in owned or dialog_id in self._pending_moves:
                         continue
                     dialog = controller.dialogs_dict.get(jlong(dialog_id))
-                    if dialog is None:
-                        # The dialog may not be loaded yet. Retry next tick.
-                        continue
-                    if int(dialog.folder_id) == 0:
+                    if dialog is not None and int(dialog.folder_id) == 0:
                         to_archive.append(dialog_id)
 
                 if to_archive:
-                    # Do not mark chats as owned until the native batch call
-                    # returns without raising; otherwise a failed move is lost.
-                    self._move_chats(controller, to_archive, 1)
-                    owned.extend(to_archive)
-                    self.set_setting(
-                        "owned_chat_ids",
-                        ",".join(str(x) for x in self._unique_ids(owned))
-                    )
+                    def mark_archived():
+                        current = self._parse_ids(self.get_setting("owned_chat_ids", ""))
+                        current.extend(to_archive)
+                        self.set_setting(
+                            "owned_chat_ids",
+                            ",".join(str(x) for x in self._unique_ids(current))
+                        )
+                    self._move_chats(controller, to_archive, 1, mark_archived)
             else:
                 to_restore = []
                 keep_owned = []
                 for dialog_id in owned:
+                    if dialog_id in self._pending_moves:
+                        keep_owned.append(dialog_id)
+                        continue
                     dialog = controller.dialogs_dict.get(jlong(dialog_id))
                     if dialog is None:
-                        # Keep it pending until the dialog is available again.
                         keep_owned.append(dialog_id)
                     elif int(dialog.folder_id) == 1:
                         to_restore.append(dialog_id)
-                    # If the user moved it elsewhere manually, relinquish it.
 
                 if to_restore:
-                    # Only clear ownership after the native operation succeeds.
-                    self._move_chats(controller, to_restore, 0)
-
-                self.set_setting(
-                    "owned_chat_ids",
-                    ",".join(str(x) for x in self._unique_ids(keep_owned))
-                )
+                    def clear_restored():
+                        current = self._parse_ids(self.get_setting("owned_chat_ids", ""))
+                        remaining = [x for x in current if x not in to_restore]
+                        self.set_setting("owned_chat_ids", ",".join(str(x) for x in remaining))
+                    self._move_chats(controller, to_restore, 0, clear_restored)
+                else:
+                    self.set_setting("owned_chat_ids", ",".join(str(x) for x in keep_owned))
         except Exception as error:
             self.log(f"Scheduler check failed: {error}")
         finally:

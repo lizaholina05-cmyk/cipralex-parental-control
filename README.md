@@ -1,36 +1,34 @@
-# Cipralex Parental Control
+# Cipralex — AyuGram chat scheduling plugin
 
-Android companion project for user-visible, schedule-based chat organization in AyuGram.
+A Python plugin for the **AyuGram Android full build** (not a separate Android app).
 
-## Current technical finding
+## Goal
 
-AyuGram for Android is a fork of exteraGram. Its public feature documentation describes features such as Ghost Mode, message history, and message filters, but does not document a public plugin API or a supported external API for archiving/restoring individual chats.
+Let the user explicitly select chats and set time windows. At the start of a window, move only those selected chats into Telegram's archive; when the window ends, restore only chats that this plugin itself moved, and only if they are still in the archive.
+
+## Confirmed compatibility
+
+- AyuGram's official release channel states that the Android **full** APK includes plugin support; the lite APK does not.
+- AyuGram Android is based on exteraGram.
+- The exteraGram plugin SDK documents Python plugins, Java interop/reflection, and the MessagesController class.
+- In the exteraGram Android source, MessagesController.addDialogToFolder(long dialogId, int folderId, int pinnedNum, long taskId) exists. Folder 1 is the archive and folder 0 is the main dialog list. The method performs the client-side update and sends the folder change to Telegram.
 
 References:
-- https://docs.ayugram.one/android/
-- https://github.com/AyuGram/AyuGram4A
+- https://t.me/s/AyuGramReleases
+- https://plugins.exteragram.app/docs
+- https://plugins.exteragram.app/docs/common-source-classes
+- https://github.com/exteraSquad/exteraGram/blob/main/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
 
-## Product goal
+## Important implementation constraints
 
-Let an authorized user choose specific chats and define weekly time windows during which those chats should be archived, then restore only chats that this tool itself archived when the window ends.
+- This repository is a plugin project, not a companion app.
+- The plugin must use the installed AyuGram/exteraGram plugin SDK version and be tested against the user's exact AyuGram build.
+- The archive method is present in the exteraGram source tree; its availability and behavior must still be verified against the exact AyuGram build being targeted.
+- A plugin can only run scheduled work while its host process is alive unless a supported persistent scheduling mechanism is confirmed. Do not promise execution while AyuGram is force-stopped or the device is off.
+- Before archiving, record which selected chats were in the main list. On restore, only restore plugin-owned chats that are still in folder 1. Never move a chat that the user has manually moved to another folder.
+- Do not read, export, or collect message contents. No stealth monitoring or bypassing Android permission prompts.
+- Show active schedules and provide pause/disable controls.
 
-## Safety and privacy requirements
+## Status
 
-- No reading, exporting, or collecting message contents.
-- No stealth operation, hidden monitoring, or bypassing Android permission prompts.
-- Show a clear status when scheduling is active.
-- Keep a local record of which chats the tool itself archived so it never restores unrelated archived chats.
-- Provide an obvious pause/disable control.
-
-## Integration status
-
-**Not implemented yet.** The public AyuGram materials reviewed so far do not establish a supported plugin interface for archive actions. Do not claim that a companion app can archive chats until a documented, supported integration is identified.
-
-## Next engineering steps
-
-1. Confirm whether the installed AyuGram build exposes a documented plugin/extension mechanism or supported intent/API for chat archive actions.
-2. If a supported interface exists, build a small adapter around it.
-3. Implement local schedule storage and a transparent scheduler.
-4. Test archive/restore behavior without touching chats outside the user's selected list.
-
-If no supported interface exists, keep the scheduler as a standalone planning/reminder tool rather than using hidden UI automation or accessing private message data.
+**Feasibility confirmed for a plugin on AyuGram full.** A complete, tested plugin package has not been implemented yet. Next steps are to pin the SDK/API version, implement the selection/settings UI and schedule persistence, then test archive/restore on the target build.

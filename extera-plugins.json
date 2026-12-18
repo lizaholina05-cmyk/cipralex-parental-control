@@ -10,8 +10,8 @@
       "name": "Cipralex",
       "description": "Перемещает выбранные чаты в архив на заданный ежедневный интервал и возвращает их после его окончания.",
       "author": "lizaholina05-cmyk",
-      "version": "0.1.1",
-      "icon": "exteraPlugins/1",
+      "version": "0.1.2",
+      "icon": "Cipralex/0",
       "app_version": ">=13.1.1",
       "sdk_version": ">=1.4.6.4",
       "category": [
@@ -19,8 +19,8 @@
         "tools"
       ],
       "file": "plugins/cipralex.plugin",
-      "sha256": "ec90e3a6a2c657762ac3f2741af993a23184d3d409e327bfba0b4943f94dfbc4",
-      "size": 6475,
+      "sha256": "f3509ed6edd9c67bd69307692d4f50d6fbe1991cd05cb277803ccbcbbb764c7f",
+      "size": 6470,
       "updated_at": "2026-12-18T00:00:00Z"
     }
   ]

@@ -1,34 +1,45 @@
-# Cipralex — AyuGram chat scheduling plugin
+# Cipralex — AyuGram plugin
 
-A Python plugin for the **AyuGram Android full build** (not a separate Android app).
+Cipralex is a Python plugin for **AyuGram Android Full** / the exteraGram plugin engine. It is not a separate app.
 
-## Goal
+## Current prototype (0.1.1)
 
-Let the user explicitly select chats and set time windows. At the start of a window, move only those selected chats into Telegram's archive; when the window ends, restore only chats that this plugin itself moved, and only if they are still in the archive.
+- Daily archive window with configurable start and end times.
+- Explicit list of dialog IDs (comma-separated).
+- Uses the host `MessagesController.addDialogToFolder()` method.
+- Tracks chats it moved and restores only those still in the archive.
+- Does not inspect message contents.
+- Pausing the schedule preserves ownership records so the plugin can restore its own chats after it is enabled again.
 
-## Confirmed compatibility
+## Current limitation
 
-- AyuGram's official release channel states that the Android **full** APK includes plugin support; the lite APK does not.
-- AyuGram Android is based on exteraGram.
-- The exteraGram plugin SDK documents Python plugins, Java interop/reflection, and the MessagesController class.
-- In the exteraGram Android source, MessagesController.addDialogToFolder(long dialogId, int folderId, int pinnedNum, long taskId) exists. Folder 1 is the archive and folder 0 is the main dialog list. The method performs the client-side update and sends the folder change to Telegram.
+The first prototype accepts numeric dialog IDs. A native in-client chat picker is not implemented yet. Do not enable the schedule until the IDs and times have been checked. Test with one nonessential chat first.
 
-References:
+## Install for testing
+
+1. In AyuGram Full, enable the plugin engine in Preferences → Plugins.
+2. Enable developer mode on the plugin information screen.
+3. Copy `cipralex.py` into the app's plugin directory, then reload the plugin.
+4. Open Cipralex settings, enter chat IDs and times, and leave the switch disabled until checked.
+
+The documented exteraGram plugin directory is similar to:
+`/data/user/0/com.exteragram.messenger/files/plugins/cipralex.py`
+
+## Runtime limits
+
+- The scheduler checks once per minute while the AyuGram process and plugin are alive.
+- It is not an Android alarm and cannot promise execution while AyuGram is force-stopped, the device is off, or the plugin is unloaded.
+- The archive API was confirmed in the exteraGram source tree; it still needs testing against the exact AyuGram Full build installed on the device.
+- Metadata currently targets app version `>=13.1.1` and Python SDK `>=1.4.6.4`. Older builds may reject the plugin.
+
+## Privacy and restore behavior
+
+No message text, media, or chat history is read or exported. The plugin stores only configured dialog IDs, schedule times, and IDs it moved into the archive. It restores only its own recorded chats that remain in the archive; if a user moves a chat elsewhere, the plugin leaves it alone.
+
+## References
+
 - https://t.me/s/AyuGramReleases
 - https://plugins.exteragram.app/docs
-- https://plugins.exteragram.app/docs/common-source-classes
+- https://plugins.exteragram.app/docs/setup
+- https://plugins.exteragram.app/docs/plugin-settings
 - https://github.com/exteraSquad/exteraGram/blob/main/TMessagesProj/src/main/java/org/telegram/messenger/MessagesController.java
-
-## Important implementation constraints
-
-- This repository is a plugin project, not a companion app.
-- The plugin must use the installed AyuGram/exteraGram plugin SDK version and be tested against the user's exact AyuGram build.
-- The archive method is present in the exteraGram source tree; its availability and behavior must still be verified against the exact AyuGram build being targeted.
-- A plugin can only run scheduled work while its host process is alive unless a supported persistent scheduling mechanism is confirmed. Do not promise execution while AyuGram is force-stopped or the device is off.
-- Before archiving, record which selected chats were in the main list. On restore, only restore plugin-owned chats that are still in folder 1. Never move a chat that the user has manually moved to another folder.
-- Do not read, export, or collect message contents. No stealth monitoring or bypassing Android permission prompts.
-- Show active schedules and provide pause/disable controls.
-
-## Status
-
-**Feasibility confirmed for a plugin on AyuGram full.** A complete, tested plugin package has not been implemented yet. Next steps are to pin the SDK/API version, implement the selection/settings UI and schedule persistence, then test archive/restore on the target build.

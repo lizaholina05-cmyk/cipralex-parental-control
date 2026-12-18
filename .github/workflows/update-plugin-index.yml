@@ -7,6 +7,10 @@ on:
       - ".github/workflows/update-plugin-index.yml"
   workflow_dispatch:
 
+concurrency:
+  group: rebuild-plugin-index
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -15,21 +19,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Recalculate plugin metadata
         run: |
           python - <<'PY'
-          import hashlib, json
+          import hashlib, json, urllib.request
           from datetime import datetime, timezone
           from pathlib import Path
           index_path = Path("extera-plugins.json")
           index = json.loads(index_path.read_text(encoding="utf-8"))
           for plugin in index["plugins"]:
-              path = Path(plugin["file"])
-              data = path.read_bytes()
+              file_ref = plugin["file"]
+              if file_ref.startswith(("https://", "http://")):
+                  with urllib.request.urlopen(file_ref) as response:
+                      data = response.read()
+              else:
+                  data = Path(file_ref).read_bytes()
               plugin["sha256"] = hashlib.sha256(data).hexdigest()
               plugin["size"] = len(data)
               plugin["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-          index_path.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          index_path.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
       - name: Commit corrected index
         run: |
@@ -38,5 +48,6 @@ jobs:
           git add extera-plugins.json
           if ! git diff --cached --quiet; then
             git commit -m "Recalculate plugin index checksum"
-            git push
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi

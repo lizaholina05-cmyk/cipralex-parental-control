@@ -10,7 +10,7 @@ __id__ = "cipralex"
 __name__ = "Cipralex"
 __description__ = "Schedule selected chats to enter and leave the archive."
 __author__ = "lizaholina05-cmyk"
-__version__ = "0.1.6"
+__version__ = "0.1.7"
 __icon__ = "Cipralex/0"
 __category__ = ["chats", "tools"]
 __app_version__ = ">=13.1.1"
@@ -22,11 +22,22 @@ class CipralexPlugin(BasePlugin):
 
     def on_plugin_load(self):
         self._scheduled_task = None
+        # Chat-action context varies between app builds. The message-context
+        # action is a reliable fallback because its context includes dialog_id.
         self.chat_menu_item_id = self.add_menu_item(
             MenuItemData(
                 menu_type=MenuItemType.CHAT_ACTION_MENU,
-                text="Переключить чат в расписании Cipralex",
-                subtext="Добавить или убрать этот чат из расписания архива",
+                text="Добавить/убрать в Cipralex",
+                subtext="Переключить этот чат в расписании архива",
+                on_click=self._on_chat_menu_click,
+                priority=10,
+            )
+        )
+        self.message_menu_item_id = self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                text="Добавить/убрать чат в Cipralex",
+                subtext="Переключить чат в расписании архива",
                 on_click=self._on_chat_menu_click,
                 priority=10,
             )
@@ -123,13 +134,33 @@ class CipralexPlugin(BasePlugin):
         run_on_ui_thread(action)
 
     def _on_chat_menu_click(self, context):
-        raw_dialog_id = context.get("dialog_id")
+        context = context or {}
+        raw_dialog_id = None
+        for key in ("dialog_id", "dialogId", "chat_id", "chatId"):
+            try:
+                raw_dialog_id = context.get(key)
+            except Exception:
+                raw_dialog_id = None
+            if raw_dialog_id is not None:
+                break
+
         if raw_dialog_id is None:
-            raw_dialog_id = context.get("chatId")
+            try:
+                message = context.get("message")
+                if message is not None:
+                    getter = getattr(message, "getDialogId", None)
+                    raw_dialog_id = getter() if callable(getter) else getattr(message, "dialog_id", None)
+            except Exception:
+                raw_dialog_id = None
+
         try:
             dialog_id = int(raw_dialog_id)
         except (TypeError, ValueError):
-            self.log(f"Could not identify current chat. Context keys: {list(context.keys())}")
+            try:
+                keys = list(context.keys())
+            except Exception:
+                keys = ["<unavailable>"]
+            self.log(f"Could not identify current chat. Context keys: {keys}")
             return
 
         selected = self._parse_ids(self.get_setting("chat_ids", ""))
@@ -161,11 +192,10 @@ class CipralexPlugin(BasePlugin):
             Text(
                 text=f"Выбрано чатов: {len(self._parse_ids(self.get_setting('chat_ids', '')))}"
             ),
-            Text(
-                text="Чтобы добавить чат, открой его, нажми меню с тремя точками "
-                     "и выбери «Переключить чат в расписании Cipralex». "
-                     "Повтори для каждого нужного чата. Повторное нажатие убирает его из списка."
-            ),
+            Text(text="Добавление: открой чат и нажми ⋮."),
+            Text(text="Выбери «Добавить/убрать в Cipralex»."),
+            Text(text="Если пункт не сработал: зажми любое сообщение и выбери «Добавить/убрать чат в Cipralex»."),
+            Text(text="Повторное нажатие исключает чат из расписания."),
             EditText(
                 key="start_time",
                 hint="Начало, ЧЧ:ММ",
@@ -181,13 +211,7 @@ class CipralexPlugin(BasePlugin):
                 mask="[0-9:]*",
             ),
             Divider(text="Как это работает"),
-            Text(
-                text="В активное время чаты из списка перемещаются в архив. "
-                     "После окончания окна плагин возвращает только те чаты, "
-                     "которые сам переместил и которые всё ещё находятся в архиве."
-            ),
-            Text(
-                text="Расписание проверяется, пока приложение запущено и плагин загружен. "
-                     "Сначала проверь работу на одном неважном чате."
-            ),
+            Text(text="В заданное время выбранные чаты перемещаются в архив."),
+            Text(text="После окончания интервала Cipralex возвращает перемещённые им чаты."),
+            Text(text="Проверка работает, пока приложение запущено и плагин загружен."),
         ]

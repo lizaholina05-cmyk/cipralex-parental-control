@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from base_plugin import BasePlugin
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
 from client_utils import get_messages_controller, run_on_queue
 from android_utils import run_on_ui_thread
 from java import jlong
@@ -10,7 +10,7 @@ __id__ = "cipralex"
 __name__ = "Cipralex"
 __description__ = "Schedule selected chats to enter and leave the archive."
 __author__ = "Cipralex contributors"
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 __icon__ = "Cipralex/0"
 __app_version__ = ">=13.1.1"
 __sdk_version__ = ">=1.4.6.4"
@@ -21,6 +21,15 @@ class CipralexPlugin(BasePlugin):
 
     def on_plugin_load(self):
         self._scheduled_task = None
+        self.chat_menu_item_id = self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.CHAT_ACTION_MENU,
+                text="Переключить чат в расписании Cipralex",
+                subtext="Добавить или убрать этот чат из расписания архива",
+                on_click=self._on_chat_menu_click,
+                priority=10,
+            )
+        )
         self._schedule_tick()
 
     def on_plugin_unload(self):
@@ -112,6 +121,27 @@ class CipralexPlugin(BasePlugin):
                 self.log(f"Could not move chat {dialog_id}: {error}")
         run_on_ui_thread(action)
 
+    def _on_chat_menu_click(self, context):
+        raw_dialog_id = context.get("dialog_id")
+        if raw_dialog_id is None:
+            raw_dialog_id = context.get("chatId")
+        try:
+            dialog_id = int(raw_dialog_id)
+        except (TypeError, ValueError):
+            self.log(f"Could not identify current chat. Context keys: {list(context.keys())}")
+            return
+
+        selected = self._parse_ids(self.get_setting("chat_ids", ""))
+        if dialog_id in selected:
+            selected.remove(dialog_id)
+            action = "removed from"
+        else:
+            selected.append(dialog_id)
+            action = "added to"
+
+        self.set_setting("chat_ids", ",".join(str(x) for x in selected))
+        self.log(f"Chat {action} Cipralex schedule. Selected chats: {len(selected)}")
+
     def _on_enabled_changed(self, value):
         # Keep ownership records when paused. If the plugin is re-enabled after
         # the configured window, it can safely restore only its own archived chats.
@@ -127,12 +157,13 @@ class CipralexPlugin(BasePlugin):
                 subtext="Проверка выполняется, пока AyuGram запущен.",
                 on_change=self._on_enabled_changed,
             ),
-            EditText(
-                key="chat_ids",
-                hint="ID чатов через запятую",
-                default="",
-                multiline=True,
-                max_length=2000,
+            Text(
+                text=f"Выбрано чатов: {len(self._parse_ids(self.get_setting('chat_ids', '')))}"
+            ),
+            Text(
+                text="Чтобы добавить чат, открой его, нажми меню с тремя точками "
+                     "и выбери «Переключить чат в расписании Cipralex». "
+                     "Повтори для каждого нужного чата. Повторное нажатие убирает его из списка."
             ),
             EditText(
                 key="start_time",
@@ -155,9 +186,7 @@ class CipralexPlugin(BasePlugin):
                      "которые сам переместил и которые всё ещё находятся в архиве."
             ),
             Text(
-                text="Ранняя сборка: пока нужно указывать числовые ID чатов. "
-                     "Нативный экран выбора чатов и проверка на конкретной версии AyuGram "
-                     "ещё не готовы.",
-                subtext="Сначала проверь ID и расписание; не включай автоматизацию вслепую."
+                text="Расписание проверяется, пока приложение запущено и плагин загружен. "
+                     "Сначала проверь работу на одном неважном чате."
             ),
         ]

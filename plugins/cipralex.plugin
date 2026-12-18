@@ -10,7 +10,7 @@ __id__ = "cipralex"
 __name__ = "Cipralex"
 __description__ = "Schedule selected chats to enter and leave the archive."
 __author__ = "lizaholina05-cmyk"
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 __icon__ = "Cipralex/0"
 __category__ = ["chats", "tools"]
 __app_version__ = ">=13.1.1"
@@ -128,9 +128,9 @@ class CipralexPlugin(BasePlugin):
     def _move_chat(self, controller, dialog_id, folder_id):
         def action():
             try:
-                controller.addDialogToFolder(jlong(dialog_id), int(folder_id), 0, 0)
+                controller.addDialogToFolder(jlong(dialog_id), int(folder_id), -1, 0)
             except Exception as error:
-                self.log(f"Could not move chat {dialog_id}: {error}")
+                self.log(f"Could not move chat {dialog_id} to folder {folder_id}: {error}")
         run_on_ui_thread(action)
 
     def _on_chat_menu_click(self, context):

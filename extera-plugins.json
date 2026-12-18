@@ -10,7 +10,7 @@
       "name": "Cipralex",
       "description": "Перемещает выбранные чаты в архив на заданный ежедневный интервал и возвращает их после его окончания.",
       "author": "lizaholina05-cmyk",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "icon": "Cipralex/0",
       "app_version": ">=13.1.1",
       "sdk_version": ">=1.4.4.3",
@@ -18,10 +18,10 @@
         "chats",
         "tools"
       ],
-      "file": "https://raw.githubusercontent.com/lizaholina05-cmyk/cipralex-parental-control/main/plugins/cipralex-0.2.2.plugin",
-      "sha256": "0ab912e22c3ef19dee7fd03512564b165adee0fe8c2cb80d41b20f0b13f38bb9",
-      "size": 10633,
-      "updated_at": "2026-12-18T17:26:13Z"
+      "file": "https://raw.githubusercontent.com/lizaholina05-cmyk/cipralex-parental-control/main/plugins/cipralex-0.2.3.plugin",
+      "sha256": "a9927bdd158059ed8c7ad18c031b0300f094bb692954b10d1b376465c7955bb3",
+      "size": 10468,
+      "updated_at": "2026-12-18T00:00:00Z"
     }
   ]
 }

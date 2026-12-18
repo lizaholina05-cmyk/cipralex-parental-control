@@ -59,3 +59,5 @@ jobs:
             git pull --rebase origin main
             git push origin HEAD:main
           fi
+
+# Trigger metadata refresh after switching the index to 0.2.2.

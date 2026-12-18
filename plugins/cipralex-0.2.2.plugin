@@ -1,0 +1,272 @@
+from datetime import datetime
+
+from base_plugin import BasePlugin, MenuItemData, MenuItemType
+from client_utils import get_messages_controller, run_on_queue
+from java.util import ArrayList
+from android_utils import run_on_ui_thread
+from java import jlong
+from ui.settings import Divider, EditText, Header, Switch, Text
+
+__id__ = "cipralex"
+__name__ = "Cipralex"
+__description__ = "Schedule selected chats to enter and leave the archive."
+__author__ = "lizaholina05-cmyk"
+__version__ = "0.2.2"
+__icon__ = "Cipralex/0"
+__category__ = ["chats", "tools"]
+__app_version__ = ">=13.1.1"
+__sdk_version__ = ">=1.4.4.3"
+
+
+class CipralexPlugin(BasePlugin):
+    CHECK_INTERVAL_MS = 60_000
+
+    def on_plugin_load(self):
+        self._scheduled_task = None
+        self._pending_moves = set()
+        # Chat-action context varies between app builds. The message-context
+        # action is a reliable fallback because its context includes dialog_id.
+        self.chat_menu_item_id = self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.CHAT_ACTION_MENU,
+                text="Добавить/убрать в Cipralex",
+                subtext="Добавить или убрать чат",
+                on_click=self._on_chat_menu_click,
+                priority=10,
+            )
+        )
+        self.message_menu_item_id = self.add_menu_item(
+            MenuItemData(
+                menu_type=MenuItemType.MESSAGE_CONTEXT_MENU,
+                text="Добавить/убрать чат в Cipralex",
+                subtext="Добавить или убрать чат",
+                on_click=self._on_chat_menu_click,
+                priority=10,
+            )
+        )
+        self._schedule_tick()
+
+    def on_plugin_unload(self):
+        task = getattr(self, "_scheduled_task", None)
+        if task is not None:
+            try:
+                task.cancel()
+            except Exception:
+                pass
+            self._scheduled_task = None
+
+    def _schedule_tick(self):
+        self._scheduled_task = run_on_queue(self._tick, delay=self.CHECK_INTERVAL_MS)
+
+    @staticmethod
+    def _parse_ids(raw):
+        result = []
+        for part in str(raw or "").replace("\n", ",").split(","):
+            try:
+                value = int(part.strip())
+                if value != 0 and value not in result:
+                    result.append(value)
+            except (TypeError, ValueError):
+                continue
+        return result
+
+    @staticmethod
+    def _parse_time(value, fallback):
+        try:
+            hour_text, minute_text = str(value).strip().split(":")
+            hour, minute = int(hour_text), int(minute_text)
+            if 0 <= hour <= 23 and 0 <= minute <= 59:
+                return hour * 60 + minute
+        except Exception:
+            pass
+        return fallback
+
+    @staticmethod
+    def _inside_window(now, start, end):
+        if start == end:
+            return False
+        if start < end:
+            return start <= now < end
+        return now >= start or now < end
+
+    def _move_chats(self, controller, dialog_ids, folder_id, on_success):
+        if not dialog_ids:
+            return
+
+        ids_to_move = list(dialog_ids)
+        self._pending_moves.update(ids_to_move)
+
+        def action():
+            try:
+                ids = ArrayList()
+                for dialog_id in ids_to_move:
+                    ids.add(jlong(dialog_id))
+                controller.addDialogToFolder(ids, int(folder_id), -1, None, 0)
+                on_success()
+            except Exception as error:
+                self.log(f"Could not move chats to folder {folder_id}: {error}")
+            finally:
+                for dialog_id in ids_to_move:
+                    self._pending_moves.discard(dialog_id)
+
+        run_on_ui_thread(action)
+
+    def _tick(self):
+        try:
+            if not self.get_setting("enabled", False):
+                return
+
+            now = datetime.now()
+            minute = now.hour * 60 + now.minute
+            start = self._parse_time(self.get_setting("start_time", "22:00"), 22 * 60)
+            end = self._parse_time(self.get_setting("end_time", "07:00"), 7 * 60)
+            active = self._inside_window(minute, start, end)
+
+            selected = self._parse_ids(self.get_setting("chat_ids", ""))
+            owned = self._parse_ids(self.get_setting("owned_chat_ids", ""))
+            controller = get_messages_controller()
+
+            if active:
+                to_archive = []
+                for dialog_id in selected:
+                    if dialog_id in owned or dialog_id in self._pending_moves:
+                        continue
+                    dialog = controller.dialogs_dict.get(jlong(dialog_id))
+                    if dialog is not None and int(dialog.folder_id) == 0:
+                        to_archive.append(dialog_id)
+
+                if to_archive:
+                    def mark_archived():
+                        current = self._parse_ids(self.get_setting("owned_chat_ids", ""))
+                        current.extend(to_archive)
+                        self.set_setting(
+                            "owned_chat_ids",
+                            ",".join(str(x) for x in self._unique_ids(current))
+                        )
+                    self._move_chats(controller, to_archive, 1, mark_archived)
+            else:
+                to_restore = []
+                keep_owned = []
+                for dialog_id in owned:
+                    if dialog_id in self._pending_moves:
+                        keep_owned.append(dialog_id)
+                        continue
+                    dialog = controller.dialogs_dict.get(jlong(dialog_id))
+                    if dialog is None:
+                        keep_owned.append(dialog_id)
+                    elif int(dialog.folder_id) == 1:
+                        to_restore.append(dialog_id)
+
+                if to_restore:
+                    def clear_restored():
+                        current = self._parse_ids(self.get_setting("owned_chat_ids", ""))
+                        remaining = [x for x in current if x not in to_restore]
+                        self.set_setting("owned_chat_ids", ",".join(str(x) for x in remaining))
+                    self._move_chats(controller, to_restore, 0, clear_restored)
+                else:
+                    self.set_setting("owned_chat_ids", ",".join(str(x) for x in keep_owned))
+        except Exception as error:
+            self.log(f"Scheduler check failed: {error}")
+        finally:
+            self._schedule_tick()
+
+    @staticmethod
+    def _unique_ids(values):
+        result = []
+        for value in values:
+            if value not in result:
+                result.append(value)
+        return result
+
+    def _on_chat_menu_click(self, context):
+        context = context or {}
+        raw_dialog_id = None
+        for key in ("dialog_id", "dialogId", "chat_id", "chatId"):
+            try:
+                raw_dialog_id = context.get(key)
+            except Exception:
+                raw_dialog_id = None
+            if raw_dialog_id is not None:
+                break
+
+        if raw_dialog_id is None:
+            try:
+                message = context.get("message")
+                if message is not None:
+                    getter = getattr(message, "getDialogId", None)
+                    raw_dialog_id = getter() if callable(getter) else getattr(message, "dialog_id", None)
+            except Exception:
+                raw_dialog_id = None
+
+        try:
+            dialog_id = int(raw_dialog_id)
+        except (TypeError, ValueError):
+            try:
+                keys = list(context.keys())
+            except Exception:
+                keys = ["<unavailable>"]
+            self.log(f"Could not identify current chat. Context keys: {keys}")
+            return
+
+        selected = self._parse_ids(self.get_setting("chat_ids", ""))
+        if dialog_id in selected:
+            selected.remove(dialog_id)
+            action = "removed from"
+        else:
+            selected.append(dialog_id)
+            action = "added to"
+
+        self.set_setting("chat_ids", ",".join(str(x) for x in selected), reload_settings=True)
+        self.log(f"Chat {action} Cipralex schedule. Selected chats: {len(selected)}")
+
+    def _refresh_selected_chats(self, view=None):
+        # Rebuild the open settings page from the persisted selection.
+        selected = self._parse_ids(self.get_setting("chat_ids", ""))
+        self.set_setting("chat_ids", ",".join(str(x) for x in selected), reload_settings=True)
+
+    def _on_enabled_changed(self, value):
+        # Keep ownership records when paused. If the plugin is re-enabled after
+        # the configured window, it can safely restore only its own archived chats.
+        self.set_setting("enabled", bool(value))
+
+    def create_settings(self):
+        return [
+            Header(text="Расписание архива"),
+            Switch(
+                key="enabled",
+                text="Включить расписание",
+                default=False,
+                subtext="Работает, пока приложение запущено.",
+                on_change=self._on_enabled_changed,
+            ),
+            Text(
+                text=f"Выбрано чатов: {len(self._parse_ids(self.get_setting('chat_ids', '')))}"
+            ),
+            Text(
+                text="Обновить список чатов",
+                on_click=self._refresh_selected_chats,
+            ),
+            Text(text="Открой чат и нажми ⋮."),
+            Text(text="Выбери «Добавить/убрать в Cipralex»."),
+            Text(text="Или зажми сообщение → Cipralex."),
+            Text(text="Нажми ещё раз, чтобы убрать чат."),
+            EditText(
+                key="start_time",
+                hint="Начало, ЧЧ:ММ",
+                default="22:00",
+                max_length=5,
+                mask="[0-9:]*",
+            ),
+            EditText(
+                key="end_time",
+                hint="Конец, ЧЧ:ММ",
+                default="07:00",
+                max_length=5,
+                mask="[0-9:]*",
+            ),
+            Divider(text="Работа плагина"),
+            Text(text="В начале интервала чаты уйдут в архив."),
+            Text(text="В конце интервала Cipralex вернёт их."),
+            Text(text="Нужен запущенный AyuGram/ExteraGram."),
+        ]
+

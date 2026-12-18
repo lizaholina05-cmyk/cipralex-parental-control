@@ -1,6 +1,6 @@
 # Cipralex — плагин для AyuGram / ExteraGram
 
-**Cipralex 0.2.2** — Python-плагин для автоматического архивирования выбранных чатов по ежедневному расписанию. Это плагин для клиента Telegram, а не отдельное приложение.
+**Cipralex 0.2.3** — Python-плагин для автоматического архивирования выбранных чатов по ежедневному расписанию. Это плагин для клиента Telegram, а не отдельное приложение.
 
 ## Возможности
 
@@ -42,6 +42,6 @@ https://github.com/lizaholina05-cmyk/cipralex-parental-control
 
 ## Скачать вручную
 
-[Скачать Cipralex 0.2.2](https://raw.githubusercontent.com/lizaholina05-cmyk/cipralex-parental-control/main/plugins/cipralex-0.2.2.plugin)
+[Скачать Cipralex 0.2.3](https://raw.githubusercontent.com/lizaholina05-cmyk/cipralex-parental-control/main/plugins/cipralex-0.2.3.plugin)
 
 [Открыть каталог плагинов](https://raw.githubusercontent.com/lizaholina05-cmyk/cipralex-parental-control/main/extera-plugins.json)

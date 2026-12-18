@@ -3,7 +3,7 @@ name: Rebuild and verify plugin repository index (local source) (JSON fix)
 on:
   push:
     paths:
-      - "plugins/cipralex.plugin"
+      - "plugins/**"
       - ".github/workflows/update-plugin-index.yml"
   workflow_dispatch:
 

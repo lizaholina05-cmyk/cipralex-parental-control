@@ -1,4 +1,4 @@
-name: Rebuild and verify plugin repository index (JSON fix)
+name: Rebuild and verify plugin repository index (local source) (JSON fix)
 
 on:
   push:
@@ -24,18 +24,26 @@ jobs:
       - name: Recalculate plugin metadata
         run: |
           python - <<'PY'
-          import hashlib, json, urllib.request
+          import hashlib, json
           from datetime import datetime, timezone
           from pathlib import Path
           index_path = Path("extera-plugins.json")
           index = json.loads(index_path.read_text(encoding="utf-8"))
           for plugin in index["plugins"]:
               file_ref = plugin["file"]
-              if file_ref.startswith(("https://", "http://")):
-                  with urllib.request.urlopen(file_ref) as response:
-                      data = response.read()
+              if file_ref.startswith("https://raw.githubusercontent.com/"):
+                  parts = file_ref.split("/", 6)
+                  if len(parts) != 7 or parts[5] != "main":
+                      raise ValueError(f"Unsupported plugin URL: {file_ref}")
+                  data = Path(parts[6]).read_bytes()
               else:
                   data = Path(file_ref).read_bytes()
+              source = data.decode("utf-8")
+              plugin["version"] = next(
+                  line.split("=", 1)[1].strip().strip('"').strip("'")
+                  for line in source.splitlines()
+                  if line.startswith("__version__")
+              )
               plugin["sha256"] = hashlib.sha256(data).hexdigest()
               plugin["size"] = len(data)
               plugin["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")

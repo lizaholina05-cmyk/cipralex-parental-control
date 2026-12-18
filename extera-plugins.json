@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "name": "Cipralex",
+  "description": "Плагин для планового архивирования выбранных чатов в AyuGram/ExteraGram.",
+  "author": "lizaholina05-cmyk",
+  "homepage": "https://github.com/lizaholina05-cmyk/cipralex-parental-control",
+  "plugins": [
+    {
+      "id": "cipralex",
+      "name": "Cipralex",
+      "description": "Перемещает выбранные чаты в архив на заданный ежедневный интервал и возвращает их после его окончания.",
+      "author": "lizaholina05-cmyk",
+      "version": "0.1.1",
+      "icon": "exteraPlugins/1",
+      "app_version": ">=13.1.1",
+      "sdk_version": ">=1.4.6.4",
+      "category": [
+        "chats",
+        "tools"
+      ],
+      "file": "plugins/cipralex.plugin",
+      "sha256": "ec90e3a6a2c657762ac3f2741af993a23184d3d409e327bfba0b4943f94dfbc4",
+      "size": 6475,
+      "updated_at": "2026-12-18T00:00:00Z"
+    }
+  ]
+}

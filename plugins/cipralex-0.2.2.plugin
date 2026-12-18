@@ -270,3 +270,5 @@ class CipralexPlugin(BasePlugin):
             Text(text="Нужен запущенный AyuGram/ExteraGram."),
         ]
 
+
+# Trigger index checksum recalculation.
